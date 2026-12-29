@@ -1,0 +1,149 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1,user-scalable=no">
+<title>PowerNator Controller</title>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<style>
+*{box-sizing:border-box;touch-action:manipulation}
+body{margin:0;background:radial-gradient(ellipse at top,#17466c,#061324 75%);color:white;font-family:Arial,sans-serif;height:100dvh;overflow:hidden;user-select:none}
+header{height:60px;display:flex;align-items:center;justify-content:space-between;padding:0 17px;background:#0005}
+h1{font-size:16px;letter-spacing:2px}
+#status{font-size:11px;color:#ffce76}
+#connection{height:90px;padding:10px 16px;display:flex;align-items:center;justify-content:center;gap:8px}
+input{width:115px;background:#ffffff15;color:white;border:1px solid #ffffff55;padding:10px;border-radius:8px;text-align:center}
+button{color:white;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#connect{background:#1673a8;border-radius:8px;padding:11px 15px}
+#controller{height:calc(100dvh - 150px);min-height:300px;display:grid;grid-template-columns:1fr 1fr;align-items:center;justify-items:center;gap:4px;padding:5px 13px 20px}
+#dpad{width:min(43vw,185px);height:min(43vw,185px);display:grid;grid-template-columns:1fr 1fr 1fr;grid-template-rows:1fr 1fr 1fr;gap:5px}
+.key{background:linear-gradient(145deg,#36516c,#142a40);border:1px solid #ffffff35;border-radius:13px;font-size:25px;box-shadow:0 5px 12px #0008;display:flex;align-items:center;justify-content:center}
+.key:active,.action:active,.system:active{background:#258ac2;transform:scale(.93)}
+.up{grid-area:1/2}.left{grid-area:2/1}.center{grid-area:2/2;background:#081827}.right{grid-area:2/3}.down{grid-area:3/2}
+#buttons{width:min(43vw,185px);height:min(43vw,185px);position:relative}
+.action{position:absolute;width:66px;height:66px;border-radius:50%;font-size:25px;font-weight:bold;box-shadow:0 5px 12px #0008;border:1px solid #ffffff55}
+.x{background:linear-gradient(145deg,#3983bd,#14456f);top:0;left:0}
+.o{background:linear-gradient(145deg,#d65b6a,#782a3e);bottom:0;right:0}
+.triangle{background:linear-gradient(145deg,#398b70,#15543e);top:0;right:0}
+.square{background:linear-gradient(145deg,#9b68bd,#51376d);bottom:0;left:0}
+#system{display:flex;justify-content:center;gap:25px;margin-top:-3px}
+.system{padding:11px 23px;background:linear-gradient(#425c75,#172a40);border-radius:18px;font-size:11px;letter-spacing:1px;border:1px solid #ffffff35}
+footer{text-align:center;font-size:10px;opacity:.5;padding:7px}
+@media(min-width:650px){
+ #controller{max-width:650px;margin:auto}
+ #dpad,#buttons{width:185px;height:185px}
+ .action{width:75px;height:75px}
+}
+</style>
+</head>
+<body>
+<header>
+ <h1>◈ POWERNATOR</h1>
+ <div id="status">● DESCONECTADO</div>
+</header>
+
+<div id="connection">
+ <input id="room" value="PN-2048" maxlength="24" placeholder="Código de sala">
+ <button id="connect" onclick="connect()">CONECTAR</button>
+</div>
+
+<div id="controller">
+ <div id="dpad">
+  <button class="key up" data-key="UP">▲</button>
+  <button class="key left" data-key="LEFT">◀</button>
+  <button class="key center" disabled>●</button>
+  <button class="key right" data-key="RIGHT">▶</button>
+  <button class="key down" data-key="DOWN">▼</button>
+ </div>
+
+ <div id="buttons">
+  <button class="action triangle" data-key="TRIANGLE">△</button>
+  <button class="action square" data-key="SQUARE">□</button>
+  <button class="action x" data-key="X">✕</button>
+  <button class="action o" data-key="O">○</button>
+ </div>
+</div>
+
+<div id="system">
+ <button class="system" data-key="SELECT">SELECT</button>
+ <button class="system" data-key="START">START</button>
+</div>
+
+<footer>POWERNATOR 1 · DUAL CONTROL SYSTEM</footer>
+
+<script>
+// USA LA MISMA CONFIGURACIÓN FIREBASE DE consola.html
+const firebaseConfig = {
+  apiKey: "AIzaSyAvb7kgrR00Y5Dx0RkTbSi8eUWtftTeoMo",
+  authDomain: "powernator1.firebaseapp.com",
+  databaseURL: "https://powernator1-default-rtdb.firebaseio.com",
+  projectId: "powernator1",
+  storageBucket: "powernator1.firebasestorage.app",
+  messagingSenderId: "351268794848",
+  appId: "1:351268794848:web:1e95a1a61145e478387b85"
+};
+
+const app=firebase.initializeApp(firebaseConfig);
+const auth=firebase.auth();
+const db=firebase.database();
+
+let connected=false;
+let commandRef=null;
+let busy=false;
+
+async function connect(){
+ const code=document.getElementById("room").value.trim().toUpperCase();
+ const status=document.getElementById("status");
+ if(!code){status.textContent="● INTRODUCE UN CÓDIGO";return}
+ try{
+  if(!firebaseConfig.apiKey||firebaseConfig.apiKey==="TU_API_KEY")throw Error("Configura Firebase");
+  await auth.signInAnonymously();
+  commandRef=db.ref("rooms/"+code+"/commands");
+  connected=true;
+  document.getElementById("room").disabled=true;
+  document.getElementById("connect").textContent="CONECTADO";
+  status.textContent="● CONECTADO · "+code;
+  status.style.color="#8dffbd";
+ }catch(e){
+  connected=false;
+  status.textContent="● "+e.message;
+  status.style.color="#ffaaaa";
+ }
+}
+
+async function send(key){
+ if(!connected||!commandRef||busy)return;
+ busy=true;
+ try{
+  await commandRef.push({
+   key:key,
+   id:Date.now()+"-"+Math.random().toString(36).slice(2),
+   at:Date.now()
+  });
+ }catch(e){
+  document.getElementById("status").textContent="● ERROR DE ENVÍO";
+ }
+ setTimeout(()=>busy=false,90);
+}
+
+document.querySelectorAll("[data-key]").forEach(button=>{
+ const key=button.dataset.key;
+ button.addEventListener("pointerdown",e=>{
+  e.preventDefault();
+  button.setPointerCapture(e.pointerId);
+  button.style.filter="brightness(1.7)";
+  send(key);
+ });
+ button.addEventListener("pointerup",()=>{
+  button.style.filter="";
+ });
+ button.addEventListener("pointercancel",()=>{
+  button.style.filter="";
+ });
+});
+</script>
+</body>
+</html>
