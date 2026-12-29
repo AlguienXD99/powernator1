@@ -1,0 +1,244 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PowerNator 1</title>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#06182e;color:white;font-family:Arial,sans-serif;overflow:hidden}
+#aurora{position:fixed;inset:0;z-index:-2;background:linear-gradient(120deg,#03142b,#073b57,#082b48,#06182e);background-size:300% 300%;animation:sky 13s ease infinite}
+#aurora:after{content:"";position:absolute;inset:-30%;background:radial-gradient(ellipse at 25% 45%,#00ffc455,transparent 35%),radial-gradient(ellipse at 70% 40%,#00aaff55,transparent 40%),radial-gradient(ellipse at 50% 70%,#7d38ff33,transparent 40%);filter:blur(35px);animation:wave 10s ease-in-out infinite alternate}
+@keyframes sky{0%,100%{background-position:0 50%}50%{background-position:100% 50%}}
+@keyframes wave{from{transform:translateX(-5%) rotate(-8deg)}to{transform:translateX(8%) rotate(8deg)}}
+header{height:55px;padding:12px 18px;display:flex;justify-content:space-between;background:#00102066;font-size:14px}
+#clock{font-size:13px}
+main{height:calc(100dvh - 55px);display:flex;flex-direction:column}
+#categories{display:flex;gap:24px;align-items:center;padding:20px 20px 12px;overflow-x:auto;scrollbar-width:none}
+.category{font-size:29px;opacity:.45;min-width:38px;text-align:center;transition:.2s}
+.category.active{opacity:1;transform:scale(1.25);filter:drop-shadow(0 0 9px #70dfff)}
+#categoryName{padding:0 22px;color:#bdeaff;font-size:14px;letter-spacing:2px}
+#content{flex:1;display:flex;align-items:center;overflow:auto;padding:15px 22px}
+#items{display:flex;gap:13px;overflow-x:auto;width:100%;scrollbar-width:none;padding:15px 0}
+.item{flex:0 0 105px;height:110px;border:1px solid #ffffff33;background:#ffffff12;border-radius:12px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:9px;transition:.15s}
+.item .symbol{font-size:36px}
+.item small{font-size:11px;text-align:center}
+.item.selected{background:#b5eaff35;border:2px solid #d5f5ff;transform:scale(1.08);box-shadow:0 0 20px #00aaff66}
+#description{padding:10px 22px 28px;min-height:75px;color:#d5eaff;font-size:13px}
+#description strong{display:block;font-size:17px;margin-bottom:5px;color:white}
+#connection{font-size:11px;color:#ffd77d}
+#room{width:100px;background:#ffffff15;color:white;border:1px solid #ffffff44;border-radius:6px;padding:5px}
+button{cursor:pointer}
+#overlay{position:fixed;inset:0;background:#001020bb;display:none;align-items:center;justify-content:center;padding:20px}
+#panel{width:min(430px,100%);background:#0a2945;border:1px solid #73cfff66;border-radius:17px;padding:22px;max-height:80dvh;overflow:auto}
+#panel h2{margin-top:0}
+.option{padding:13px;margin:7px 0;background:#ffffff12;border-radius:8px;display:flex;justify-content:space-between}
+#restore{padding:12px;background:#245c82;color:white;border:0;border-radius:8px;width:100%;margin-top:12px}
+@media(min-width:700px){#items{gap:22px}.item{flex-basis:140px;height:140px}.item .symbol{font-size:48px}#categories{padding-left:7%}#content{padding-left:7%;padding-right:7%}}
+</style>
+</head>
+<body>
+<div id="aurora"></div>
+<header>
+ <div><b>◈ POWERNATOR 1</b> <span style="opacity:.6">SYSTEM</span></div>
+ <div id="clock">--:--</div>
+</header>
+<main>
+ <div id="categories"></div>
+ <div id="categoryName"></div>
+ <div id="content"><div id="items"></div></div>
+ <div id="description">
+  <strong>Bienvenido a PowerNator</strong>
+  Utiliza el mando para navegar por el sistema.
+  <div id="connection">● Desconectado</div>
+ </div>
+</main>
+
+<div id="overlay">
+ <div id="panel">
+  <h2 id="panelTitle">Configuración</h2>
+  <div id="panelContent"></div>
+  <button id="restore" onclick="restoreDefaults()">Restaurar configuración inicial</button>
+  <p style="font-size:11px;opacity:.6">Pulsa O en el mando para volver.</p>
+ </div>
+</div>
+
+<script>
+// CONFIGURACIÓN FIREBASE: REEMPLAZA ESTOS VALORES
+const firebaseConfig = {
+  apiKey: "AIzaSyAvb7kgrR00Y5Dx0RkTbSi8eUWtftTeoMo",
+  authDomain: "powernator1.firebaseapp.com",
+  databaseURL: "https://powernator1-default-rtdb.firebaseio.com",
+  projectId: "powernator1",
+  storageBucket: "powernator1.firebasestorage.app",
+  messagingSenderId: "351268794848",
+  appId: "1:351268794848:web:1e95a1a61145e478387b85"
+};
+
+const app = firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const db = firebase.database();
+
+const categories = [
+ {name:"Usuarios",icon:"👤",items:[
+  ["👤","Usuario","Perfil del sistema"],
+  ["⚙️","Configuración","Personaliza PowerNator"]
+ ]},
+ {name:"Ajustes",icon:"⚙️",items:[
+  ["⚙️","Configuración","Ajustes generales del sistema"],
+  ["🕒","Fecha y hora","Consulta la fecha y hora del dispositivo"],
+  ["🌌","Aurora","Control del fondo animado"]
+ ]},
+ {name:"Fotos",icon:"🖼️",items:[
+  ["🖼️","Galería","Galería próximamente"]
+ ]},
+ {name:"Música",icon:"🎵",items:[
+  ["🎵","Reproductor","Reproductor próximamente"]
+ ]},
+ {name:"Juegos",icon:"🎮",items:[
+  ["🕹️","Doom","Próximamente: integración de juegos web"],
+  ["🎮","Power Games","Centro de juegos"],
+  ["🌐","Navegador","Próximamente"]
+ ]},
+ {name:"Red",icon:"🌐",items:[
+  ["🌐","Conexión","Conexión del mando"]
+ ]}
+];
+
+const defaults = {aurora:true,brightness:100,username:"Jugador 1"};
+let settings = {...defaults,...JSON.parse(localStorage.getItem("pn_settings")||"{}")};
+let categoryIndex=0,itemIndex=0;
+let panelOpen=false;
+let lastCommand="";
+let startedAt=Date.now();
+
+function saveSettings(){
+ localStorage.setItem("pn_settings",JSON.stringify(settings));
+ document.getElementById("aurora").style.display=settings.aurora?"block":"none";
+}
+
+function updateClock(){
+ const d=new Date();
+ document.getElementById("clock").textContent=
+ d.toLocaleDateString("es-PE",{day:"2-digit",month:"short"})+" · "+
+ d.toLocaleTimeString("es-PE",{hour:"2-digit",minute:"2-digit"});
+}
+setInterval(updateClock,1000);updateClock();
+
+function render(){
+ const cat=document.getElementById("categories");
+ cat.innerHTML="";
+ categories.forEach((c,i)=>{
+  const el=document.createElement("div");
+  el.className="category"+(i===categoryIndex?" active":"");
+  el.textContent=c.icon;
+  cat.appendChild(el);
+ });
+ document.getElementById("categoryName").textContent=categories[categoryIndex].name.toUpperCase();
+ const items=document.getElementById("items");
+ items.innerHTML="";
+ categories[categoryIndex].items.forEach((it,i)=>{
+  const el=document.createElement("div");
+  el.className="item"+(i===itemIndex?" selected":"");
+  el.innerHTML=`<div class="symbol">${it[0]}</div><small>${it[1]}</small>`;
+  el.onclick=()=>{itemIndex=i;render();activate()};
+  items.appendChild(el);
+ });
+ const selected=categories[categoryIndex].items[itemIndex];
+ document.querySelector("#description strong").textContent=selected[1];
+ document.querySelector("#description").childNodes[2].textContent=selected[2];
+ items.children[itemIndex]?.scrollIntoView({behavior:"smooth",block:"nearest",inline:"center"});
+}
+
+function showPanel(title,html){
+ panelOpen=true;
+ document.getElementById("panelTitle").textContent=title;
+ document.getElementById("panelContent").innerHTML=html;
+ document.getElementById("overlay").style.display="flex";
+}
+function closePanel(){
+ panelOpen=false;
+ document.getElementById("overlay").style.display="none";
+}
+function activate(){
+ const it=categories[categoryIndex].items[itemIndex];
+ if(it[1]==="Configuración"){
+  showPanel("Configuración",`
+   <div class="option"><span>Usuario</span><span>${settings.username}</span></div>
+   <div class="option"><span>Fondo aurora</span><span>${settings.aurora?"Activado":"Desactivado"}</span></div>
+   <div class="option"><span>Brillo visual</span><span>${settings.brightness}%</span></div>
+   <p>Usa LEFT y RIGHT para cambiar los ajustes.</p>
+   <div class="option">Nombre de usuario: ${settings.username}</div>`);
+ }else if(it[1]==="Aurora"){
+  settings.aurora=!settings.aurora;saveSettings();render();
+ }else if(it[1]==="Fecha y hora"){
+  showPanel("Fecha y hora",`<div class="option">Fecha: ${new Date().toLocaleDateString("es-PE",{dateStyle:"full"})}</div><div class="option">Hora: ${new Date().toLocaleTimeString("es-PE")}</div><p>La hora se obtiene del celular que ejecuta la consola.</p>`);
+ }else if(it[1]==="Conexión"){
+  showPanel("Conexión",`<div class="option">Sistema: PowerNator 1</div><div class="option">Sala: ${currentRoom}</div><div class="option">Estado: <span id="panelStatus">Conectando...</span></div>`);
+ }else if(it[1]==="Doom"||it[1]==="Power Games"||it[1]==="Navegador"||it[1]==="Galería"||it[1]==="Reproductor"){
+  showPanel(it[1],`<p>${it[2]}</p><p>Este apartado está preparado para futuras integraciones.</p>`);
+ }else{
+  showPanel(it[1],`<p>${it[2]}</p>`);
+ }
+}
+
+function restoreDefaults(){
+ settings={...defaults};saveSettings();render();
+ showPanel("Configuración restaurada","<p>Se han restaurado los valores iniciales.</p>");
+}
+
+function command(cmd){
+ if(panelOpen){
+  if(cmd==="O"){closePanel();return}
+  if(cmd==="START"){closePanel();categoryIndex=0;itemIndex=0;render();return}
+  if(cmd==="LEFT"||cmd==="RIGHT"){
+   if(settings.aurora!==undefined){settings.aurora=!settings.aurora;saveSettings();activatePanelRefresh()}
+  }
+  return;
+ }
+ if(cmd==="RIGHT"){categoryIndex=(categoryIndex+1)%categories.length;itemIndex=0}
+ if(cmd==="LEFT"){categoryIndex=(categoryIndex-1+categories.length)%categories.length;itemIndex=0}
+ if(cmd==="DOWN")itemIndex=(itemIndex+1)%categories[categoryIndex].items.length;
+ if(cmd==="UP")itemIndex=(itemIndex-1+categories[categoryIndex].items.length)%categories[categoryIndex].items.length;
+ if(cmd==="X")activate();
+ if(cmd==="O"){categoryIndex=0;itemIndex=0}
+ if(cmd==="START"){categoryIndex=0;itemIndex=0;closePanel()}
+ if(cmd==="SELECT")activate();
+ render();
+}
+function activatePanelRefresh(){
+ document.getElementById("panelContent").innerHTML=`<div class="option">Aurora: ${settings.aurora?"Activada":"Desactivada"}</div><p>Configuración guardada.</p>`;
+}
+
+// Conexión
+let currentRoom="PN-2048";
+async function connect(){
+ const status=document.getElementById("connection");
+ try{
+  if(!firebaseConfig.apiKey||firebaseConfig.apiKey==="TU_API_KEY")throw Error("Configura Firebase primero");
+  await auth.signInAnonymously();
+  const roomRef=db.ref("rooms/"+currentRoom+"/commands");
+  roomRef.limitToLast(30).on("child_added",snap=>{
+   const data=snap.val();
+   if(!data||data.at<startedAt)return;
+   if(data.id===lastCommand)return;
+   lastCommand=data.id;
+   command(data.key);
+  });
+  status.textContent="● Conectado · Sala "+currentRoom;
+  status.style.color="#8dffbd";
+ }catch(e){
+  status.textContent="● "+e.message;
+  status.style.color="#ffaaaa";
+ }
+}
+connect();
+saveSettings();
+render();
+</script>
+</body>
+</html>
